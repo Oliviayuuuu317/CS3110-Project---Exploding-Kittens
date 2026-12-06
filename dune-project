@@ -11,16 +11,12 @@
 
 (maintainers "Eleene, Lora, Suzy, Olivia, Daniel")
 
-(license LICENSE)
-
-(documentation https://url/to/documentation)
+(documentation https://github.com/Oliviayuuuu317/CS3110-Project---Exploding-Kittens#readme)
 
 (package
  (name kittens)
- (synopsis "A short synopsis")
- (description "A longer description")
- (depends ocaml)
+ (synopsis "A terminal Exploding Kittens game")
+ (description "A local game for 2-8 human or AI players with three AI strategies.")
+ (depends (ocaml (>= 5.3)))
  (tags
-  ("add topics" "to describe" your project)))
-
-; See the complete stanza docs at https://dune.readthedocs.io/en/stable/reference/dune-project/index.html
+  ("game" "terminal" "ocaml")))
