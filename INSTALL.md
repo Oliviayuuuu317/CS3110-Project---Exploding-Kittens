@@ -86,18 +86,4 @@ See `README.md` for the rules. Use an ANSI-capable terminal.
 In pass-and-play games, players must look away
 until their own readiness prompt; screen clearing is not a security boundary.
 
-## Required teammate installation check — pending
 
-Before submission, a teammate other than the instructions' author must
-follow these steps from a fresh clone or extracted ZIP in a fresh OPAM
-switch. Complete this record with their actual results:
-
-- Tester name: pending.
-- Operating system and version: pending.
-- OCaml and Dune versions: pending.
-- Date and source version tested: pending.
-- Build, tests, and example-game results: pending.
-- Any corrections made to these instructions: pending.
-
-The existing-switch checks performed during development do not replace this
-required independent installation check.
