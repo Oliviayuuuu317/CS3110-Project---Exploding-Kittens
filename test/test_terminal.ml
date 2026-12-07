@@ -65,6 +65,28 @@ let last_screen text =
   in
   drop text
 
+(** [without_colors text] removes the UI's color codes. Clear-screen codes stay
+    in the text so the privacy checks can still inspect them. *)
+let without_colors text =
+  let codes = [ "\027[0m"; "\027[31m"; "\027[32m"; "\027[36m" ] in
+  let result = Buffer.create (String.length text) in
+  let rec copy index =
+    if index < String.length text then
+      match
+        List.find_opt
+          (fun code ->
+            index + String.length code <= String.length text
+            && String.sub text index (String.length code) = code)
+          codes
+      with
+      | Some code -> copy (index + String.length code)
+      | None ->
+          Buffer.add_char result text.[index];
+          copy (index + 1)
+  in
+  copy 0;
+  Buffer.contents result
+
 (** [capture commands run] supplies a script to [run] and returns its output.
     Temporary files and channels are cleaned up even if the test fails. *)
 let capture commands run =
@@ -90,7 +112,8 @@ let capture commands run =
       let result = open_in output_path in
       Fun.protect
         ~finally:(fun () -> close_in_noerr result)
-        (fun () -> really_input_string result (in_channel_length result)))
+        (fun () ->
+          without_colors (really_input_string result (in_channel_length result))))
 
 (** [transcript game commands] runs a scripted game through the real UI. *)
 let transcript game commands =
@@ -457,6 +480,37 @@ let test_invalid_game () =
   in
   assert (contains (transcript invalid "") "The game state is inconsistent.")
 
+(** The status bar shows a real starting deal. Defuse preserves the kitten
+    count; an elimination decreases it at the next human turn. *)
+let test_status_display () =
+  let initial =
+    Result.get_ok
+      (Setup.init ~rng:(rng ()) (List.init 3 (fun _ -> Setup.Human_player)))
+  in
+  assert (
+    contains
+      (transcript initial "\nq\n")
+      "Players left: 3 | Draw pile: 14 cards | Exploding Kittens: 2");
+  let game =
+    game
+      [
+        player 1 Player.Human Card.[ Defuse ];
+        player 2 Player.Human [];
+        player 3 Player.Human [];
+      ]
+      Card.[ Exploding_Kitten; Skip; Exploding_Kitten; Reverse ]
+      []
+  in
+  let text = transcript game "\nd\n1\n\n\nd\n\n\nq\n" in
+  assert (
+    occurrences text
+      "Players left: 3 | Draw pile: 4 cards | Exploding Kittens: 2"
+    = 2);
+  assert (contains text "Player 2 exploded!");
+  assert (contains text "Player 3's turn | Clockwise");
+  assert (
+    contains text "Players left: 2 | Draw pile: 3 cards | Exploding Kittens: 1")
+
 let () =
   test_action_input ();
   test_position_input ();
@@ -471,4 +525,5 @@ let () =
   test_complete_ai_games ();
   test_setup_menu ();
   test_quit_and_eof ();
-  test_invalid_game ()
+  test_invalid_game ();
+  test_status_display ()
