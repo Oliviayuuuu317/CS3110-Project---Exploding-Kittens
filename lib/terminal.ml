@@ -4,6 +4,13 @@ exception Game_error of string
 (** [normalize input] ignores case and surrounding spaces. *)
 let normalize input = String.lowercase_ascii (String.trim input)
 
+(** [style code text] adds an ANSI color and resets it after [text]. A nonempty
+    NO_COLOR environment variable disables colors. *)
+let style code text =
+  match Sys.getenv_opt "NO_COLOR" with
+  | Some value when value <> "" -> text
+  | _ -> "\027[" ^ code ^ "m" ^ text ^ "\027[0m"
+
 (** [card_to_string card] is the displayed name of [card]. *)
 let card_to_string = function
   | Card.Exploding_Kitten -> "Exploding Kitten"
@@ -28,7 +35,7 @@ let rec ask input output prompt parse =
   match parse command with
   | Ok answer -> answer
   | Error message ->
-      Printf.fprintf output "%s\n" message;
+      Printf.fprintf output "%s\n" (style "31" message);
       ask input output prompt parse
 
 (** [parse_action player input] reads d or a one-based playable card number.
@@ -63,14 +70,23 @@ let parse_position size input =
 let show_cards output cards =
   List.iteri
     (fun index card ->
-      Printf.fprintf output "%d. %s\n" (index + 1) (card_to_string card))
+      let name = card_to_string card in
+      let name =
+        match card with
+        | Card.Defuse -> style "32" name
+        | Card.Exploding_Kitten -> style "31" name
+        | _ -> name
+      in
+      Printf.fprintf output "%d. %s\n" (index + 1) name)
     cards
 
 (** [public_result id outcome] describes an action without private details. *)
 let public_result id = function
   | Deck.Drew_card _ -> Printf.sprintf "Player %d drew a card." id
-  | Deck.Defused_kitten _ -> Printf.sprintf "Player %d used Defuse." id
-  | Deck.Player_eliminated id -> Printf.sprintf "Player %d exploded!" id
+  | Deck.Defused_kitten _ ->
+      style "32" (Printf.sprintf "Player %d used Defuse." id)
+  | Deck.Player_eliminated id ->
+      style "31" (Printf.sprintf "Player %d exploded!" id)
   | Deck.Played_card card ->
       Printf.sprintf "Player %d played %s." id (card_to_string card)
   | Deck.Saw_the_future _ ->
@@ -82,13 +98,17 @@ let take_action input output rng (game : Setup.setup) (player : Player.player) =
   match player.kind with
   | Player.Human ->
       let direction =
-        if game.state.direction = Game_state.Clockwise then "clockwise"
-        else "counterclockwise"
+        if game.state.direction = Game_state.Clockwise then "Clockwise"
+        else "Counterclockwise"
       in
+      Printf.fprintf output "\n%s\n"
+        (style "36"
+           (Printf.sprintf "Player %d's turn | %s" player.player_id direction));
       Printf.fprintf output
-        "\n%d players left | %s | %d cards in the draw pile\n"
-        game.state.remaining_players direction
-        (List.length game.state.draw_pile);
+        "Players left: %d | Draw pile: %d cards | Exploding Kittens: %d\n"
+        game.state.remaining_players
+        (List.length game.state.draw_pile)
+        (game.state.remaining_players - 1);
       Printf.fprintf output "\nPlayer %d's hand:\n" player.player_id;
       show_cards output player.hand;
       output_string output "Defuse is used automatically.\n";
@@ -130,14 +150,14 @@ let with_stop_handler output action =
       output_string output "Game stopped.\n"
   | Game_error message ->
       clear_screen output;
-      Printf.fprintf output "Game stopped: %s\n" message);
+      Printf.fprintf output "%s\n" (style "31" ("Game stopped: " ^ message)));
   flush output
 
 (** [play input output rng game] runs a game to a winner or a clean exit. Each
     human confirms the handoff before seeing private cards. *)
 let play input output rng game =
   let pause prompt =
-    ask input output prompt (fun command ->
+    ask input output (style "36" prompt) (fun command ->
         if command = "" then Ok ()
         else Error "Press Enter without typing anything, or q to quit.")
   in
@@ -151,7 +171,8 @@ let play input output rng game =
     | Game_state.Not_started -> raise (Game_error "The game has not started.")
     | Game_state.Finished winner ->
         show_events events;
-        Printf.fprintf output "\nPlayer %d wins!\n" winner
+        Printf.fprintf output "\n%s\n"
+          (style "32" (Printf.sprintf "Player %d wins!" winner))
     | Game_state.In_progress -> (
         let player =
           match Game.current_player game with
@@ -205,7 +226,8 @@ let play input output rng game =
 (** [run input output rng] reads the seats, initializes a game, and plays it. *)
 let run input output rng =
   with_stop_handler output (fun () ->
-      output_string output "Exploding Kittens\nType q at any prompt to quit.\n";
+      Printf.fprintf output "%s\nType q at any prompt to quit.\n"
+        (style "36" "Exploding Kittens");
       let count =
         ask input output "Number of players (2-8, q = quit): " (fun command ->
             match int_of_string_opt command with
